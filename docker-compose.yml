@@ -1,0 +1,78 @@
+
+services:
+  mongodb:
+    image: mongo:7.0
+    container_name: pantohealth-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_DATABASE: pantohealth
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - pantohealth-network
+
+  rabbitmq:
+    image: rabbitmq:3.12-management
+    container_name: pantohealth-rabbitmq
+    restart: unless-stopped
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: admin123
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - pantohealth-network
+
+  consumer:
+    build:
+      context: ./apps/consumer
+      dockerfile: Dockerfile
+    container_name: pantohealth-consumer
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      MONGODB_URI: mongodb://mongodb:27017/pantohealth
+      RABBITMQ_URL: amqp://admin:admin123@rabbitmq:5672
+      XRAY_QUEUE_NAME: xray_data_queue
+    depends_on:
+      - mongodb
+      - rabbitmq
+    networks:
+      - pantohealth-network
+    volumes:
+      - ./logs:/app/logs
+
+  producer:
+    build:
+      context: ./apps/producer
+      dockerfile: Dockerfile
+    container_name: pantohealth-producer
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      RABBITMQ_URL: amqp://admin:admin123@rabbitmq:5672
+      XRAY_QUEUE_NAME: xray_data_queue
+      PRODUCER_INTERVAL: 10000
+    depends_on:
+      - rabbitmq
+    networks:
+      - pantohealth-network
+
+networks:
+  pantohealth-network:
+    driver: bridge
+
+volumes:
+  mongodb_data:
+  rabbitmq_data:
